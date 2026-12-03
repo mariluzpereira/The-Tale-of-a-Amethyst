@@ -38,6 +38,7 @@ class jogador(pygame.sprite.Sprite):
         self.movendo = False
         self.frames_no_ar = 0
         self.tempo_atingida = 0        # frames mostrando a pose de 'atingida' depois de levar dano
+        self.tempo_ataque = 0          # frames mostrando a pose de 'atacando' depois de um tiro
         self._furacao = None
 
         # status
@@ -77,6 +78,7 @@ class jogador(pygame.sprite.Sprite):
         self.cooldown_timer = 0
         self.tempo_invulnerabilidade = 60
         self.tempo_atingida = 0
+        self.tempo_ataque = 0
 
     def restaurar_para_nova_tentativa(self):
         self.hearts = self.coracoes_maximos
@@ -124,6 +126,8 @@ class jogador(pygame.sprite.Sprite):
             self.recarga_tiro -= 1
         if self.tempo_atingida > 0:
             self.tempo_atingida -= 1
+        if self.tempo_ataque > 0:
+            self.tempo_ataque -= 1
 
         if self.eh_sapinho:
             self.tempo_sapinho -= 1
@@ -226,6 +230,7 @@ class jogador(pygame.sprite.Sprite):
         grupo.add(projetil(ox, oy, alvo[0], alvo[1], eh_inimigo=False, tipo="basico",
                            tipo_personagem=self.tipo_personagem))
         self.face = 1 if alvo[0] >= self.rect.centerx else -1
+        self.tempo_ataque = 20            # um pouco mais que o intervalo entre tiros: segurando, fica na pose
         mundo.audio.tocar("tiro_" + self.tipo_personagem.lower())
         return True
 
@@ -298,8 +303,12 @@ class jogador(pygame.sprite.Sprite):
             atingida = self.sprites.get("atingida_" + lado)      # (imagem, x do corpo)
             if atingida is not None:
                 return atingida
+        if self.tempo_ataque > 0:
+            atacando = self.sprites.get("atacando_" + lado)   # (imagem, x do corpo, descida)
+            if atacando is not None:
+                return atacando
         if not self.no_chao:
-            pulo = self.sprites.get("pulo_" + lado)      # (imagem, x do corpo)
+            pulo = self.sprites.get("pulo_" + lado)
             if pulo is not None:
                 return pulo
             return quadros[1 % len(quadros)]
@@ -318,9 +327,9 @@ class jogador(pygame.sprite.Sprite):
         img = self._imagem_atual()
         r = self.rect.move(-cam_x, 0)
         if visivel:
-            if isinstance(img, tuple):          # sprite de pulo: ancorada pelo centro do corpo
-                surf, ax = img
-                tela.blit(surf, (int(r.centerx - ax), int(r.bottom + 8 - surf.get_height())))
+            if isinstance(img, tuple):          # pulo / atingida / atacando: ancoradas pelo centro do corpo
+                surf, ax, descida = img
+                tela.blit(surf, (int(r.centerx - ax), int(r.bottom + descida - surf.get_height())))
             elif img is not None:
                 pos = img.get_rect(midbottom=(r.centerx, r.bottom + 2))
                 tela.blit(img, pos)

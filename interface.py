@@ -1,7 +1,7 @@
 import math
 import pygame
 import recursos as rec
-from configuracoes import largura_tela, altura_tela, estrelas_maximas, custo_poder, total_fases, total_flores_easter_egg
+from configuracoes import largura_tela, altura_tela, estrelas_maximas, custo_poder, total_fases, total_flores_easter_egg, vida_maxima
 
 _fontes = {}
 
@@ -93,7 +93,9 @@ class HUD:
             for i in range(j.coracoes_maximos):
                 cor = (230, 50, 90) if i < j.hearts else (80, 40, 90)
                 pygame.draw.circle(tela, cor, (30 + i * 28, 30), 11)
-        texto(tela, "%d/%d" % (max(0, j.hearts), j.coracoes_maximos), 26, (255, 200, 220), (200, 22))
+        bonus = j.coracoes_maximos > vida_maxima          # o gnomo dobrou as vidas
+        texto(tela, "%d/%d%s" % (max(0, j.hearts), j.coracoes_maximos, " x2" if bonus else ""), 26,
+              (255, 226, 120) if bonus else (255, 200, 220), (200, 22))
 
         # estrelas (energia)
         if self.estrelas:

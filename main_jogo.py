@@ -124,6 +124,8 @@ class motorjogo:
         self.musica_antes_egg = None
         self.ignorar_tiro = False
         self.gnomo_via_trilha = False      # True: música do gnomo toca por cima e a da fase só pausa
+        self.gnomo_recompensado = False    # a recompensa do gnomo só é dada uma vez por partida
+        self.gnomo_msg = ""
         self.opcoes_volta = "menu"       # de onde as Opções foram abertas: "menu" ou "pausa"
         self.pausa_sel = 0
         self.morreu_sapo = False
@@ -184,6 +186,9 @@ class motorjogo:
 
         sair = rec.imagem("sair.png")
         self.botoes_img["Sair"] = rec.escalar_altura(rec.recortar(sair), 40) if sair is not None else None
+        for nome, arq in (("Continuar", "continuar.png"), ("Menu principal", "menu_principal.png")):
+            im = rec.imagem(arq)
+            self.botoes_img[nome] = rec.escalar_altura(rec.recortar(im), 40) if im is not None else None
 
         # cenário do prólogo
         pro = rec.imagem_opaca("cenario_prologo.jpg")
@@ -875,6 +880,8 @@ class motorjogo:
         self.energia_baixa_avisada = False
         self.gnomo_estado = "nenhum"
         self.gnomo_via_trilha = False
+        self.gnomo_recompensado = False
+        self.gnomo_msg = ""
         self.easter_feito = False
         self.carregar_fase(1)
         self.estado = "jogando"
@@ -982,7 +989,7 @@ class motorjogo:
     def _rects_pausa(self):
         rects = []
         for i in range(len(self.ITENS_PAUSA)):
-            r = pygame.Rect(0, 0, 250, 42)
+            r = pygame.Rect(0, 0, 200, 42)
             r.center = (self.miolo.centerx, self.miolo.top + 120 + i * 48)
             rects.append(r)
         return rects
@@ -1036,7 +1043,7 @@ class motorjogo:
         else:
             self.tela.fill((95, 53, 165))
         texto(self.tela, "Jogo pausado", 56, (255, 240, 255), (self.miolo.centerx, self.miolo.top + 44), centro=True)
-        imagens = {"Opções": self.botoes_img.get("Opções"), "Sair": self.botoes_img.get("Sair")}
+        imagens = {n: self.botoes_img.get(n) for n in self.ITENS_PAUSA}
         for i, (nome, r) in enumerate(zip(self.ITENS_PAUSA, self._rects_pausa())):
             desenhar_botao(self.tela, imagens.get(nome), nome.upper(), r.center, i == self.pausa_sel)
         texto(self.tela, "%s ou Esc: continuar" % self.controles.nome_acao("pausar").split(" / ")[0], 24,
@@ -1528,6 +1535,22 @@ class motorjogo:
         self.gnomo_estado = "indo"
         self.gnomo_t = 0
         self.audio.tocar("fada")
+        self._dar_vidas_do_gnomo()
+
+    def _dar_vidas_do_gnomo(self):
+        """Recompensa por achar o gnomo: o DOBRO de vidas. A vida máxima dobra (5 -> 10 corações)
+        e a vida da jogadora é completada. Vale pelo resto da partida (também depois de tentar a fase de novo)."""
+        if self.gnomo_recompensado:
+            return
+        self.gnomo_recompensado = True
+        j = self.jogador
+        antes = j.coracoes_maximos
+        j.coracoes_maximos = antes * 2
+        j.hearts = j.coracoes_maximos
+        self._vida_baixa_antes = False
+        self.aviso_balao = None
+        self.gnomo_msg = "O gnomo dobrou suas vidas!  %d -> %d corações" % (antes, j.coracoes_maximos)
+        self.audio.tocar("maca")
 
     def _atualizar_gnomo(self):
         self.gnomo_t += 1
@@ -1581,6 +1604,9 @@ class motorjogo:
         if len(self.gnomos) == 1 and self.gnomo_estado == "dancando":
             cy -= int(abs(math.sin(self.frames * 0.18)) * 18)       # só 1 quadro (sem Pillow): dança em pulinhos
         self.tela.blit(img, img.get_rect(center=(cx, cy)))
+        if self.gnomo_msg and self.gnomo_estado in ("indo", "dancando"):
+            texto(self.tela, self.gnomo_msg, 42, (255, 226, 120), (largura_tela // 2, 78), centro=True)
+            texto(self.tela, "vida cheia!", 30, (255, 170, 190), (largura_tela // 2, 112), centro=True)
 
     # ================================================================== DERROTA
     def estado_derrota(self, eventos):
