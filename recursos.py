@@ -237,8 +237,8 @@ def sprites_princesa(tipo):
         if img.get_height() > limite:
             img = pygame.transform.scale(img, (max(1, int(img.get_width() * limite / img.get_height())), limite))
         ax = _centro_de_massa_x(img)
-        pacote["pulo_dir"] = (img, ax)
-        pacote["pulo_esq"] = (espelhar(img), img.get_width() - ax)
+        pacote["pulo_dir"] = (img, ax, 8)                       # (imagem, x do corpo, descida dos pés)
+        pacote["pulo_esq"] = (espelhar(img), img.get_width() - ax, 8)
 
     # sapinho (transformação da poção). Cada sprite é conferida: se estiver virada para o lado
     # contrário ao do nome do arquivo (acontece quando a arte sai espelhada), o jogo espelha sozinho.
@@ -270,7 +270,16 @@ def sprites_princesa(tipo):
         if im is not None:
             c = recortar_visivel(im)
             img = pygame.transform.scale(c, (max(1, int(c.get_width() * 92.0 / c.get_height())), 92))
-            pacote["atingida_" + sufixo] = (img, _centro_de_massa_x(img))
+            pacote["atingida_" + sufixo] = (img, _centro_de_massa_x(img), 2)
+
+    # princesa atacando (braço esticado com faíscas): na MESMA escala da caminhada
+    for lado in ("direita", "esquerda"):
+        sufixo = "dir" if lado == "direita" else "esq"
+        im = imagem("%s_atacando_%s(1).png" % (nome, lado))
+        if im is not None:
+            c = recortar_visivel(im)
+            img = pygame.transform.scale(c, (max(1, int(c.get_width() * fator)), max(1, int(c.get_height() * fator))))
+            pacote["atacando_" + sufixo] = (img, _centro_de_massa_x(img), 2)
 
     # princesa derrotada (deitada): versão pequena para o jogo e grande para a tela de Game Over
     der = imagem(nome + "_derrotada(1).png")
@@ -406,6 +415,7 @@ def _lista_essencial():
                "Escudo (2).png", "dialogo.png",
                "flor_rosa_selecao.png", "flor_vermelha_selecao.png",
                "flor_azul_selecao.png", "flor_roxa_selecao.png", "sair.png",
+               "continuar.png", "menu_principal.png",
                "bruxa_sprite_voando(1).png", "bruxa_sprite_atingida(1).png", "bruxa_sprite_morta(1).png",
                "planta_derrotada.png", "parado.png", "atacando_04_sem_fogo.png"]
     imagens += ["coracoes_sprites(%d).png" % i for i in range(1, 11)]
@@ -423,6 +433,7 @@ def _lista_essencial():
         imagens.append("%s_pulo.png" % nome)
         imagens += ["%s_atingida_%s(1).png" % (nome, lado) for lado in ("direita", "esquerda")]
         imagens.append("%s_derrotada(1).png" % nome)
+        imagens += ["%s_atacando_%s(1).png" % (nome, lado) for lado in ("direita", "esquerda")]
         imagens += ["%s_sapo_morto_%s.png" % (nome, lado) for lado in ("direita", "esquerda")]
         imagens += ["%s(%d).png" % (arquivo_poder[tipo], i) for i in range(1, 7)]
     opacas = ["casa_fada.jpg", "cenário_caminho_floresta.jpg", "cenario_boss.jpg"]
