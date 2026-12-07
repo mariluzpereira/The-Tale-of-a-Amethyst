@@ -118,7 +118,7 @@ class motorjogo:
         self.transicao = None
         self.voltar_para = "menu"
         self.pontos_finais = None
-        self.gnomo_estado = "nenhum"     # nenhum | escondido | indo | dancando | saindo
+        self.gnomo_estado = "nenhum"     # nenhum | escondido | fugindo | indo | dancando | saindo
         self.gnomo_t = 0
         self.easter_feito = False
         self.musica_antes_egg = None
@@ -126,6 +126,8 @@ class motorjogo:
         self.gnomo_via_trilha = False      # True: música do gnomo toca por cima e a da fase só pausa
         self.gnomo_recompensado = False    # a recompensa do gnomo só é dada uma vez por partida
         self.gnomo_msg = ""
+        self.gnomo_cliques = 0             # cliques no gnomo escondido: nos 2 primeiros ele foge, no 3º o easter egg ativa
+        self.gnomo_pos = (largura_tela - 70, altura_tela)   # centro do gnomo escondido (muda a cada fuga)
         self.opcoes_volta = "menu"       # de onde as Opções foram abertas: "menu" ou "pausa"
         self.pausa_sel = 0
         self.morreu_sapo = False
@@ -918,8 +920,10 @@ class motorjogo:
         if numero > 1 and not tentativa:
             self.audio.tocar("fase_nova")
         # gnomo do easter egg: continua escondido no canto se as 20 flores já foram juntadas
-        self.gnomo_estado = "escondido" if (j.flowers_collected >= total_flores_easter_egg
-                                            and not self.easter_feito) else "nenhum"
+        if j.flowers_collected >= total_flores_easter_egg and not self.easter_feito:
+            self._gnomo_aparecer()
+        else:
+            self.gnomo_estado = "nenhum"
         self._dialogos_de_abertura()
 
     def proxima_fase(self):
@@ -1075,8 +1079,8 @@ class motorjogo:
                 self.dialogo.avancar()
             elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.gnomo_estado == "escondido"
                   and self.transicao is None and not self.jogador.morta
-                  and self.gnomos and self._rect_gnomo().inflate(36, 36).collidepoint(ev.pos)):
-                self._iniciar_gnomo()
+                  and self.gnomos and self._rect_gnomo().inflate(24, 24).collidepoint(ev.pos)):
+                self._clique_no_gnomo()
                 self.ignorar_tiro = True        # esse clique não vira um tiro
             if (c.evento("poder", ev) and self.transicao is None
                     and not self.jogador.morta and not self.dialogo.bloqueando):
@@ -1116,6 +1120,8 @@ class motorjogo:
 
         if self.dialogo.bloqueando:
             return              # fala em andamento: NADA se mexe (avança com a tecla de interagir / Enter / clique)
+        if self.gnomo_estado in ("escondido", "fugindo"):
+            self._atualizar_gnomo_canto()       # só some/reaparece em outro canto: o jogo NÃO para
         if self.gnomo_estado in ("indo", "dancando", "saindo"):
             self._atualizar_gnomo()
             return              # o gnomo dança no meio da tela: o jogo espera
@@ -1275,7 +1281,7 @@ class motorjogo:
             if j.flowers_collected >= total_flores_easter_egg and not self.easter_feito \
                     and self.gnomo_estado == "nenhum":
                 # sem aviso: um gnomo passa a espiar de um canto da tela (clique nele!)
-                self.gnomo_estado = "escondido"
+                self._gnomo_aparecer()
                 self.audio.tocar("gnomo_aparece")
         it.kill()
 
@@ -1500,7 +1506,9 @@ class motorjogo:
     # Depois da 20ª flor um gnomo passa a espiar do canto inferior direito da tela (sem aviso).
     # Clicando nele: ele vai para o meio da tela e dança (a música do easter egg só começa aí).
     # Quando ele some, a música acaba e volta a música da fase. O jogo fica parado durante a dança.
-    GNOMO_ESCALA_CANTO = 0.42
+    GNOMO_ESCALA_CANTO = 0.22           # bem pequeno: só uma pontinha aparece na borda da tela
+    GNOMO_FUGA = 12                     # frames para sumir ao ser clicado (1º e 2º clique)
+    GNOMO_SURGE = 25                    # frames para reaparecer em outro canto
     GNOMO_IDA = 40                      # frames para ir do canto até o meio
     GNOMO_DANCA = 60 * 10               # 10 s de dança
     GNOMO_SAIDA = 30                    # frames para sumir (a música baixa junto)
@@ -1510,11 +1518,13 @@ class motorjogo:
         w0, h0 = self.gnomos[0].get_size()
         e0 = self.GNOMO_ESCALA_CANTO
         bob = math.sin(self.frames * 0.08) * 2
-        canto = (largura_tela - 90, altura_tela + 50 - h0 * e0 / 2 + bob)      # só a cabeça aparece
+        canto = (self.gnomo_pos[0], self.gnomo_pos[1] + bob)      # onde ele está espiando agora
         meio = (largura_tela // 2, altura_tela // 2 - 10)
         est, t = self.gnomo_estado, self.gnomo_t
         if est == "escondido":
-            return e0, canto, 255
+            return e0, canto, int(255 * min(1.0, t / float(self.GNOMO_SURGE)))
+        if est == "fugindo":
+            return e0, canto, int(255 * max(0.0, 1.0 - t / float(self.GNOMO_FUGA)))
         if est == "indo":
             p = t / float(self.GNOMO_IDA)
             p = 1 - (1 - p) ** 3                                    # desacelera ao chegar
@@ -1530,6 +1540,47 @@ class motorjogo:
         r = pygame.Rect(0, 0, int(w0 * e), int(h0 * e))
         r.center = (int(cx), int(cy))
         return r
+
+    def _locais_gnomo(self):
+        """Lugares da borda da tela onde o gnomo espia (só uma pontinha dele fica à mostra)."""
+        w0, h0 = self.gnomos[0].get_size()
+        w, h = w0 * self.GNOMO_ESCALA_CANTO, h0 * self.GNOMO_ESCALA_CANTO
+        vis = 26                                    # pixels dele que ficam dentro da tela
+        return [
+            (largura_tela - 70, altura_tela + h / 2 - vis),            # baixo, direita
+            (70, altura_tela + h / 2 - vis),                           # baixo, esquerda
+            (largura_tela * 0.62, altura_tela + h / 2 - vis),          # baixo, meio-direita
+            (largura_tela * 0.30, altura_tela + h / 2 - vis),          # baixo, meio-esquerda
+            (-w / 2 + vis, altura_tela * 0.62),                        # borda esquerda
+            (largura_tela + w / 2 - vis, altura_tela * 0.40),          # borda direita
+        ]
+
+    def _gnomo_aparecer(self):
+        """Gnomo começa a espiar de um canto; precisa de 3 cliques para ativar o easter egg."""
+        self.gnomo_estado = "escondido"
+        self.gnomo_cliques = 0
+        self.gnomo_t = 0
+        if self.gnomos:
+            self.gnomo_pos = random.choice(self._locais_gnomo())
+
+    def _clique_no_gnomo(self):
+        """1º e 2º clique: ele foge e reaparece em OUTRO canto. 3º clique: easter egg."""
+        self.gnomo_cliques += 1
+        if self.gnomo_cliques >= 3:
+            self._iniciar_gnomo()
+        else:
+            self.gnomo_estado = "fugindo"
+            self.gnomo_t = 0
+            self.audio.tocar("gnomo_aparece")
+
+    def _atualizar_gnomo_canto(self):
+        self.gnomo_t += 1
+        if self.gnomo_estado == "fugindo" and self.gnomo_t >= self.GNOMO_FUGA:
+            outros = [p for p in self._locais_gnomo()
+                      if abs(p[0] - self.gnomo_pos[0]) > 40 or abs(p[1] - self.gnomo_pos[1]) > 40]
+            self.gnomo_pos = random.choice(outros)
+            self.gnomo_estado = "escondido"
+            self.gnomo_t = 0
 
     def _iniciar_gnomo(self):
         self.gnomo_estado = "indo"
